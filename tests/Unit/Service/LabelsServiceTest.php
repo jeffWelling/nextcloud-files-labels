@@ -225,6 +225,7 @@ class LabelsServiceTest extends TestCase {
 				if (++$attempts === 1) {
 					throw $collision;
 				}
+
 				return $label;
 			});
 
@@ -438,6 +439,7 @@ class LabelsServiceTest extends TestCase {
 				}
 				$label = new Label();
 				$label->setLabelKey($key);
+
 				return $label;
 			});
 
