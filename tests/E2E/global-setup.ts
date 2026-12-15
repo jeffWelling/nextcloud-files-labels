@@ -23,6 +23,17 @@ async function loginAndSaveState(
 	await page.fill('input[name="password"]', password)
 	await page.click('button[type="submit"], input[type="submit"]')
 	await expect(page).toHaveURL(/\/(apps\/(dashboard|files)|index\.php)/, { timeout: 30000 })
+	const authorization = `Basic ${Buffer.from(`${username}:${password}`).toString('base64')}`
+	for (const filename of ['labels-e2e-a.txt', 'labels-e2e-b.txt', 'labels-e2e-c.txt']) {
+		const response = await page.request.put(
+			`${NEXTCLOUD_URL}/remote.php/dav/files/${encodeURIComponent(username)}/${filename}`,
+			{
+				headers: { Authorization: authorization },
+				data: `File Labels browser fixture: ${filename}`,
+			},
+		)
+		expect(response.ok(), `Could not create ${filename}: ${response.status()}`).toBeTruthy()
+	}
 	await page.context().storageState({ path: storageStatePath })
 }
 

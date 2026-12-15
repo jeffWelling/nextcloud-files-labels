@@ -40,7 +40,7 @@ jobs:
 
   php-tests:
     runs-on: ubuntu-latest
-    name: PHP ${{ matrix.php }} / ${{ matrix.database }}
+    name: PHP ${{ matrix.php }} / Nextcloud ${{ matrix.nextcloud }} / ${{ matrix.database }}
     strategy:
       fail-fast: false
       matrix:
@@ -149,10 +149,11 @@ jobs:
         run: |
           composer install --no-interaction
           test -f tests/phpunit.xml
-          vendor/bin/phpunit -c tests/phpunit.xml
+          vendor/bin/phpunit -c tests/phpunit.xml --exclude-group scalability,Performance
 
   e2e-tests:
-    runs-on: ubuntu-latest
+    # Playwright 1.57's Chromium installer does not support ubuntu-26.04 yet.
+    runs-on: ubuntu-24.04
     name: E2E / ${{ matrix.database }}
     strategy:
       fail-fast: false

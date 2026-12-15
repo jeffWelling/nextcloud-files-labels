@@ -60,6 +60,9 @@ class LabelsController extends OCSController {
 	#[NoAdminRequired]
 	public function set(int $fileId, string $key): DataResponse {
 		$value = $this->request->getParam('value', '');
+		if (!is_string($value)) {
+			return new DataResponse(['error' => 'Value must be a string'], Http::STATUS_BAD_REQUEST);
+		}
 
 		try {
 			$label = $this->labelsService->setLabel($fileId, $key, $value);

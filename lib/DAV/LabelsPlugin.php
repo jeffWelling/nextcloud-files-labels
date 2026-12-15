@@ -114,7 +114,7 @@ class LabelsPlugin extends ServerPlugin {
 			// Check cache first
 			if (isset($this->cachedLabels[$fileId])) {
 				// Use explicit flags to escape HTML entities for XML safety
-				return json_encode($this->cachedLabels[$fileId], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
+				return json_encode((object) $this->cachedLabels[$fileId], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
 			}
 
 			// Fallback for single-file requests
@@ -126,7 +126,7 @@ class LabelsPlugin extends ServerPlugin {
 				}
 
 				// Use explicit flags to escape HTML entities for XML safety
-				return json_encode($result, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
+				return json_encode((object) $result, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
 			} catch (\Exception $e) {
 				return '{}';
 			}

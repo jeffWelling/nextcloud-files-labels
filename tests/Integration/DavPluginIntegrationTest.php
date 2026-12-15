@@ -284,17 +284,14 @@ class DavPluginIntegrationTest extends TestCase {
 		$this->plugin->preloadCollection($propFind, $sabreDir);
 	}
 
-	public function testPreloadSkipsForNonDirectory(): void {
-		$file = $this->createTestFile('not_a_dir.txt');
+	public function testPreloadSkipsForOtherCollection(): void {
+		$collection = $this->createMock(\Sabre\DAV\ICollection::class);
 
-		$sabreFile = $this->createMock(File::class);
-		$sabreFile->method('getId')->willReturn($file->getId());
-
-		// PropFind with depth 1 on a file (shouldn't preload)
+		// A collection outside Nextcloud's file tree should not preload.
 		$propFind = new PropFind('file.txt', [self::LABELS_PROPERTY], 1);
 
 		// This should not throw or cause issues
-		$this->plugin->preloadCollection($propFind, $sabreFile);
+		$this->plugin->preloadCollection($propFind, $collection);
 	}
 
 	// ==================== Edge Cases ====================
@@ -376,9 +373,9 @@ class DavPluginIntegrationTest extends TestCase {
 
 		$this->plugin->initialize($server);
 		$this->assertSame([
-			['propFind', [$this->plugin, 'handleGetProperties']],
-			['propPatch', [$this->plugin, 'handleSetProperties']],
-			['preloadCollection', [$this->plugin, 'preloadCollection']],
+			['propFind', [$this->plugin, 'handleGetProperties'], 100],
+			['propPatch', [$this->plugin, 'handleSetProperties'], 100],
+			['preloadCollection', [$this->plugin, 'preloadCollection'], 100],
 		], $calls);
 	}
 }
