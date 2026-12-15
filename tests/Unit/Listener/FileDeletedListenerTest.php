@@ -79,6 +79,19 @@ class FileDeletedListenerTest extends TestCase {
 		$this->listener->handle($event);
 	}
 
+	public function testHandleLogsErrorWhenGettingFileIdFails(): void {
+		$node = $this->createMock(Node::class);
+		$node->method('getId')->willThrowException(new \RuntimeException('File ID unavailable'));
+
+		$event = $this->createMock(NodeDeletedEvent::class);
+		$event->method('getNode')->willReturn($node);
+
+		$this->mapper->expects($this->never())->method('deleteByFile');
+		$this->logger->expects($this->once())->method('error');
+
+		$this->listener->handle($event);
+	}
+
 	public function testHandleIgnoresOtherEvents(): void {
 		$otherEvent = $this->createMock(\OCP\EventDispatcher\Event::class);
 

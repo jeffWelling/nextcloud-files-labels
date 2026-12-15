@@ -27,7 +27,7 @@ Example use cases:
 - Building other apps that need file metadata
 ]]></description>
     <version>0.2.0</version>
-    <licence>agpl</licence>
+    <licence>AGPL-3.0-or-later</licence>
     <author mail="real.jeff.welling@gmail.com">Jeff Welling</author>
     <namespace>FilesLabels</namespace>
     <category>files</category>
@@ -35,9 +35,12 @@ Example use cases:
     <website>https://github.com/jeffWelling/nextcloud-files-labels</website>
     <bugs>https://github.com/jeffWelling/nextcloud-files-labels/issues</bugs>
     <dependencies>
-        <php min-version="8.1"/>
-        <nextcloud min-version="28" max-version="31"/>
+        <php min-version="8.3"/>
+        <nextcloud min-version="33" max-version="35"/>
     </dependencies>
+    <background-jobs>
+        <job>OCA\FilesLabels\BackgroundJob\OrphanCleanupJob</job>
+    </background-jobs>
     <settings>
         <admin>OCA\FilesLabels\Settings\Admin</admin>
     </settings>

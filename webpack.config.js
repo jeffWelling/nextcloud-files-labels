@@ -8,7 +8,7 @@ module.exports = {
 	},
 	output: {
 		path: path.resolve(__dirname, 'js'),
-		publicPath: '/js/',
+		publicPath: 'auto',
 		filename: 'files_labels-[name].js',
 		chunkFilename: 'files_labels-[name].js',
 	},

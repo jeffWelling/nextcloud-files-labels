@@ -45,15 +45,20 @@ class LabelsPluginTest extends TestCase {
 	}
 
 	public function testInitialize(): void {
-		$this->server->expects($this->exactly(2))
+		$calls = [];
+		$this->server->expects($this->exactly(3))
 			->method('on')
-			->withConsecutive(
-				['propFind', [$this->plugin, 'handleGetProperties']],
-				['preloadCollection', [$this->plugin, 'preloadCollection']]
-			);
+			->willReturnCallback(function (...$args) use (&$calls): void {
+				$calls[] = $args;
+			});
 
 		$this->plugin->initialize($this->server);
 
+		$this->assertSame([
+			['propFind', [$this->plugin, 'handleGetProperties'], 100],
+			['propPatch', [$this->plugin, 'handleSetProperties'], 100],
+			['preloadCollection', [$this->plugin, 'preloadCollection'], 100],
+		], $calls);
 		$this->assertEquals('nc', $this->xmlService->namespaceMap[LabelsPlugin::NS_NEXTCLOUD]);
 	}
 
@@ -209,15 +214,15 @@ class LabelsPluginTest extends TestCase {
 		$this->plugin->preloadCollection($propFind, $directory);
 	}
 
-	public function testPreloadCollectionNotADirectory(): void {
-		$file = $this->createMock(File::class);
+	public function testPreloadCollectionSkipsOtherCollection(): void {
+		$collection = $this->createMock(\Sabre\DAV\ICollection::class);
 
 		$propFind = $this->createMock(PropFind::class);
 
 		$this->service->expects($this->never())
 			->method('getLabelsForFiles');
 
-		$this->plugin->preloadCollection($propFind, $file);
+		$this->plugin->preloadCollection($propFind, $collection);
 	}
 
 	public function testPreloadCollectionCachedDirectory(): void {

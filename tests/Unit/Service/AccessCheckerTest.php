@@ -17,6 +17,7 @@ use OCP\Files\IRootFolder;
 use OCP\Files\NotFoundException;
 use OCP\IUser;
 use OCP\IUserSession;
+use Psr\Log\LoggerInterface;
 use Test\TestCase;
 
 class AccessCheckerTest extends TestCase {
@@ -36,7 +37,8 @@ class AccessCheckerTest extends TestCase {
 
 		$this->accessChecker = new AccessChecker(
 			$this->rootFolder,
-			$this->userSession
+			$this->userSession,
+			$this->createMock(LoggerInterface::class)
 		);
 	}
 

@@ -161,6 +161,48 @@ class LabelMapper extends QBMapper {
 	}
 
 	/**
+	 * Remove labels whose file IDs no longer exist in Nextcloud's file cache.
+	 * Each run is bounded so a large backlog does not monopolize cron.
+	 *
+	 * @return int Number of label rows deleted
+	 */
+	public function cleanupOrphanedLabels(int $batchSize = 500, int $maxBatches = 20): int {
+		if ($batchSize < 1 || $maxBatches < 1) {
+			throw new \InvalidArgumentException('Cleanup limits must be positive');
+		}
+
+		$deleted = 0;
+		for ($batch = 0; $batch < $maxBatches; $batch++) {
+			$qb = $this->db->getQueryBuilder();
+			$qb->select('l.file_id')
+				->from($this->getTableName(), 'l')
+				->leftJoin('l', 'filecache', 'f', $qb->expr()->eq('l.file_id', 'f.fileid'))
+				->where($qb->expr()->isNull('f.fileid'))
+				->groupBy('l.file_id')
+				->orderBy('l.file_id', 'ASC')
+				->setMaxResults($batchSize);
+
+			$result = $qb->executeQuery();
+			$fileIds = [];
+			while ($row = $result->fetch()) {
+				$fileIds[] = (int) $row['file_id'];
+			}
+			$result->closeCursor();
+
+			if ($fileIds === []) {
+				break;
+			}
+
+			$delete = $this->db->getQueryBuilder();
+			$delete->delete($this->getTableName())
+				->where($delete->expr()->in('file_id', $delete->createNamedParameter($fileIds, IQueryBuilder::PARAM_INT_ARRAY)));
+			$deleted += $delete->executeStatement();
+		}
+
+		return $deleted;
+	}
+
+	/**
 	 * Delete all labels for a user (called when user is deleted)
 	 */
 	public function deleteByUser(string $userId): void {
@@ -171,13 +213,15 @@ class LabelMapper extends QBMapper {
 	}
 
 	/**
-	 * Count total labels for a user (for rate limiting)
+	 * Count labels on cached files for a user (for rate limiting).
+	 * Orphans must not consume quota while they await background cleanup.
 	 */
 	public function countByUser(string $userId): int {
 		$qb = $this->db->getQueryBuilder();
-		$qb->select($qb->createFunction('COUNT(*)'))
-			->from($this->getTableName())
-			->where($qb->expr()->eq('user_id', $qb->createNamedParameter($userId)));
+		$qb->select($qb->createFunction('COUNT(l.id)'))
+			->from($this->getTableName(), 'l')
+			->innerJoin('l', 'filecache', 'f', $qb->expr()->eq('l.file_id', 'f.fileid'))
+			->where($qb->expr()->eq('l.user_id', $qb->createNamedParameter($userId)));
 
 		$result = $qb->executeQuery();
 		$count = (int) $result->fetchOne();

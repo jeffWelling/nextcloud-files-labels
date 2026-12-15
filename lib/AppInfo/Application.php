@@ -10,7 +10,9 @@ declare(strict_types=1);
 namespace OCA\FilesLabels\AppInfo;
 
 use OCA\DAV\Events\SabrePluginAddEvent;
+use OCA\Files\Event\LoadAdditionalScriptsEvent;
 use OCA\FilesLabels\Listener\FileDeletedListener;
+use OCA\FilesLabels\Listener\LoadSidebarScriptsListener;
 use OCA\FilesLabels\Listener\SabrePluginAddListener;
 use OCA\FilesLabels\Listener\UserDeletedListener;
 use OCP\AppFramework\App;
@@ -19,7 +21,6 @@ use OCP\AppFramework\Bootstrap\IBootstrap;
 use OCP\AppFramework\Bootstrap\IRegistrationContext;
 use OCP\Files\Events\Node\NodeDeletedEvent;
 use OCP\User\Events\UserDeletedEvent;
-use OCP\Util;
 
 class Application extends App implements IBootstrap {
 	public const APP_ID = 'files_labels';
@@ -37,10 +38,9 @@ class Application extends App implements IBootstrap {
 		// Cleanup listeners for file and user deletion
 		$context->registerEventListener(NodeDeletedEvent::class, FileDeletedListener::class);
 		$context->registerEventListener(UserDeletedEvent::class, UserDeletedListener::class);
+		$context->registerEventListener(LoadAdditionalScriptsEvent::class, LoadSidebarScriptsListener::class);
 	}
 
 	public function boot(IBootContext $context): void {
-		// Load JavaScript for the Files app sidebar
-		Util::addScript(self::APP_ID, 'files_labels-main');
 	}
 }

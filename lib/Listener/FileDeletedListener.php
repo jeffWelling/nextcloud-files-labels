@@ -18,9 +18,7 @@ use Psr\Log\LoggerInterface;
 /**
  * Listener to clean up labels when a file is deleted.
  *
- * Note: The database schema also has ON DELETE CASCADE via foreign key,
- * but Nextcloud's filecache doesn't always trigger cascades reliably,
- * so we handle cleanup explicitly via events.
+ * Descendant labels are cleaned by OrphanCleanupJob after folder deletion.
  *
  * @template-implements IEventListener<NodeDeletedEvent>
  */
@@ -36,20 +34,18 @@ class FileDeletedListener implements IEventListener {
 			return;
 		}
 
-		$node = $event->getNode();
-		$fileId = $node->getId();
-
-		if ($fileId === null) {
-			return;
-		}
-
+		$fileId = null;
 		try {
+			$fileId = $event->getNode()->getId();
+			if ($fileId === null) {
+				return;
+			}
 			$this->mapper->deleteByFile($fileId);
 			$this->logger->debug('Deleted labels for file {fileId}', [
 				'app' => 'files_labels',
 				'fileId' => $fileId,
 			]);
-		} catch (\Exception $e) {
+		} catch (\Throwable $e) {
 			$this->logger->error('Failed to delete labels for file {fileId}: {error}', [
 				'app' => 'files_labels',
 				'fileId' => $fileId,

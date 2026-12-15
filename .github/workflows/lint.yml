@@ -23,7 +23,7 @@ jobs:
       - name: Setup PHP
         uses: shivammathur/setup-php@v2
         with:
-          php-version: '8.1'
+          php-version: '8.3'
           coverage: none
 
       - name: PHP syntax check
@@ -38,7 +38,7 @@ jobs:
       - name: Setup PHP
         uses: shivammathur/setup-php@v2
         with:
-          php-version: '8.1'
+          php-version: '8.3'
           tools: php-cs-fixer
           coverage: none
 
@@ -76,31 +76,13 @@ jobs:
 
       - name: Validate info.xml against the Nextcloud apps schema
         run: |
-          if [ ! -f appinfo/info.xml ]; then
-            exit 0
-          fi
-          # apps.nextcloud.com/schema/... is currently 404; pull the canonical
-          # XSD from the nextcloud/server repo. Use stable28 to match this
-          # app's lowest supported Nextcloud version — master removes elements
-          # like <scripts> that 28-31 still accept and use. Fall back to a
-          # plain well-formedness check if the fetch fails so a network blip
-          # doesn't take down the lint job.
-          if curl -fsSL -o /tmp/info.xsd \
-              https://raw.githubusercontent.com/nextcloud/server/stable28/resources/app-info.xsd; then
-            xmllint --noout --schema /tmp/info.xsd appinfo/info.xml
-          else
-            echo "::warning::Could not fetch app-info.xsd; falling back to well-formedness check"
-            xmllint --noout appinfo/info.xml
-          fi
+          test -f appinfo/info.xml
+          curl -X GET -fsSL -o /tmp/info.xsd https://apps.nextcloud.com/schema/apps/info.xsd
+          xmllint --noout --schema /tmp/info.xsd appinfo/info.xml
 
   npm-audit:
     runs-on: ubuntu-latest
     name: npm audit (runtime)
-    # Informational only: every current advisory chains back to Vue 2 (EOL)
-    # or its transitive ecosystem and is unfixable without Nextcloud upstream's
-    # Vue 3 migration. We surface the report in CI logs but don't gate PRs on
-    # it. Promote to a hard gate once @nextcloud/vue v9+ lands here.
-    continue-on-error: true
     steps:
       - uses: actions/checkout@v4
 
@@ -122,8 +104,12 @@ jobs:
       - name: Setup PHP
         uses: shivammathur/setup-php@v2
         with:
-          php-version: '8.1'
+          php-version: '8.3'
+          tools: composer
           coverage: none
+
+      - name: Install PHP development dependencies
+        run: composer install --no-interaction --no-progress
 
       - name: Audit PHP dependencies
         run: composer audit --no-interaction

@@ -3,7 +3,7 @@
 [![Tests](https://github.com/jeffWelling/nextcloud-files-labels/actions/workflows/test.yml/badge.svg)](https://github.com/jeffWelling/nextcloud-files-labels/actions/workflows/test.yml)
 [![Lint](https://github.com/jeffWelling/nextcloud-files-labels/actions/workflows/lint.yml/badge.svg)](https://github.com/jeffWelling/nextcloud-files-labels/actions/workflows/lint.yml)
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL%20v3-blue.svg)](https://www.gnu.org/licenses/agpl-3.0)
-[![Nextcloud](https://img.shields.io/badge/Nextcloud-28%20%7C%2029%20%7C%2030%20%7C%2031-blue?logo=nextcloud)](https://nextcloud.com)
+[![Nextcloud](https://img.shields.io/badge/Nextcloud-33%20%7C%2034%20%7C%2035-blue?logo=nextcloud)](https://nextcloud.com)
 
 A primitive for attaching user-specific key-value labels to files.
 
@@ -56,7 +56,7 @@ podman exec -u www-data nextcloud-files-labels-nextcloud-1 php occ app:enable fi
 
 ### Production
 
-1. Download from Nextcloud App Store
+1. Download from Nextcloud App Store (once published)
 2. Or clone to `custom_apps/files_labels` and enable via admin UI
 
 ## API

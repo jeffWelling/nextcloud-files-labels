@@ -60,8 +60,11 @@ class LabelMapperTest extends TestCase {
 				return ":param_$value";
 			});
 
-		$this->exprBuilder->expects($this->once())
+		$this->queryBuilder->expects($this->once())
 			->method('andWhere')
+			->willReturnSelf();
+		$this->queryBuilder->expects($this->once())
+			->method('where')
 			->willReturnSelf();
 
 		$this->queryBuilder->method('expr')
@@ -71,9 +74,15 @@ class LabelMapperTest extends TestCase {
 			->method('getQueryBuilder')
 			->willReturn($this->queryBuilder);
 
-		// The actual test would require mocking the entire query execution chain
-		// For unit tests, we're primarily testing that the query is built correctly
-		$this->assertInstanceOf(LabelMapper::class, $this->mapper);
+		$mapper = $this->getMockBuilder(LabelMapper::class)
+			->setConstructorArgs([$this->db])
+			->onlyMethods(['findEntities'])
+			->getMock();
+		$mapper->expects($this->once())
+			->method('findEntities')
+			->with($this->queryBuilder)
+			->willReturn([]);
+		$this->assertSame([], $mapper->findByFileAndUser($fileId, $userId));
 	}
 
 	public function testFindByFilesAndUserEmpty(): void {
@@ -216,9 +225,15 @@ class LabelMapperTest extends TestCase {
 			->method('findEntity')
 			->willThrowException(new DoesNotExistException(''));
 
-		// We need to call the actual method, but it's protected by the query builder
-		// So we test the behavior through integration or accept this limitation
-		$this->assertInstanceOf(LabelMapper::class, $mapper);
+		$this->db->method('getQueryBuilder')->willReturn($this->queryBuilder);
+		$this->queryBuilder->method('select')->willReturnSelf();
+		$this->queryBuilder->method('from')->willReturnSelf();
+		$this->queryBuilder->method('where')->willReturnSelf();
+		$this->queryBuilder->method('andWhere')->willReturnSelf();
+		$this->queryBuilder->method('expr')->willReturn($this->exprBuilder);
+		$this->queryBuilder->method('createNamedParameter')->willReturn(':value');
+		$this->exprBuilder->method('eq')->willReturn('condition');
+		$this->assertNull($mapper->findByFileUserAndKey(123, 'testuser', 'missing'));
 	}
 
 	public function testDeleteByFile(): void {

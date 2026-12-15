@@ -21,7 +21,7 @@ export const selectors = {
 	fileSidebar: '[data-cy-sidebar]',
 	sidebarTab: (id: string) => `[data-cy-sidebar-tab-id="${id}"]`,
 	labelsSidebarTab: '[data-cy-sidebar-tab-id="files_labels"]',
-	labelsContainer: '.labels-sidebar-tab',
+	labelsContainer: '.files-labels-tab',
 	labelsList: '.labels-list',
 	labelItem: '.label-item',
 	labelItemByKey: (key: string) => `.label-item[data-label-key="${key}"], .label-item:has-text("${key}")`,
@@ -60,25 +60,26 @@ export class NextcloudLabelsPage {
 	}
 
 	async openSidebar(filename: string) {
-		await this.getFileRow(filename).click()
+		await this.getFileRow(filename).getByRole('button', { name: 'Actions' }).click()
+		await this.page.getByText('Details', { exact: true }).click()
 		await this.page.waitForSelector(selectors.fileSidebar, { timeout: 10000 })
 	}
 
 	async openLabelsTab() {
-		await this.page.locator(selectors.labelsSidebarTab).click()
+		await this.page.getByRole('tab', { name: 'Labels' }).click()
 		await this.page.waitForSelector(selectors.labelsContainer, { timeout: 5000 })
 	}
 
 	async openLabelsSidebar(filename: string) { await this.openSidebar(filename); await this.openLabelsTab() }
 
 	async getLabelsViaAPI(fileId: number): Promise<Record<string, string>> {
-		const response = await this.page.request.get(`${config.baseUrl}/ocs/v2.php/apps/files_labels/api/v1/labels/${fileId}`, { headers: { 'OCS-APIRequest': 'true' } })
+		const response = await this.page.request.get(`${config.baseUrl}/ocs/v2.php/apps/files_labels/api/v1/labels/${fileId}?format=json`, { headers: { 'OCS-APIRequest': 'true' } })
 		expect(response.ok()).toBeTruthy()
 		return (await response.json()).ocs?.data || {}
 	}
 
 	async getBulkLabelsViaAPI(fileIds: number[]): Promise<Record<number, Record<string, string>>> {
-		const response = await this.page.request.post(`${config.baseUrl}/ocs/v2.php/apps/files_labels/api/v1/labels/bulk`, { headers: { 'OCS-APIRequest': 'true', 'Content-Type': 'application/json' }, data: { fileIds } })
+		const response = await this.page.request.post(`${config.baseUrl}/ocs/v2.php/apps/files_labels/api/v1/labels/bulk?format=json`, { headers: { 'OCS-APIRequest': 'true', 'Content-Type': 'application/json' }, data: { fileIds } })
 		expect(response.ok()).toBeTruthy()
 		return (await response.json()).ocs?.data || {}
 	}

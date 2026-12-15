@@ -73,7 +73,8 @@ class OcsApiIntegrationTest extends TestCase {
 		$this->service = new LabelsService(
 			$this->mapper,
 			$accessChecker,
-			\OC::$server->get(\Psr\Log\LoggerInterface::class)
+			\OC::$server->get(\Psr\Log\LoggerInterface::class),
+			\OC::$server->get(\OCP\IConfig::class)
 		);
 
 		// Create controller with mock request
@@ -106,6 +107,16 @@ class OcsApiIntegrationTest extends TestCase {
 		$this->createdFiles[] = $file;
 
 		return $file;
+	}
+
+	private function setLabelThroughController(int $fileId, string $key, string $value): \OCP\AppFramework\Http\DataResponse {
+		$request = $this->createMock(IRequest::class);
+		$request->method('getParam')->willReturnCallback(
+			fn (string $param, mixed $default = null) => $param === 'value' ? $value : $default
+		);
+		$controller = new LabelsController('files_labels', $request, $this->service);
+
+		return $controller->set($fileId, $key);
 	}
 
 	// ==================== GET /labels/{fileId} Tests ====================
@@ -149,7 +160,7 @@ class OcsApiIntegrationTest extends TestCase {
 		$file = $this->createTestFile('new_label.txt');
 		$fileId = $file->getId();
 
-		$response = $this->controller->set($fileId, 'status', 'active');
+		$response = $this->setLabelThroughController($fileId, 'status', 'active');
 
 		$this->assertEquals(Http::STATUS_OK, $response->getStatus());
 		$data = $response->getData();
@@ -165,16 +176,16 @@ class OcsApiIntegrationTest extends TestCase {
 		$fileId = $file->getId();
 
 		// Create initial label
-		$this->controller->set($fileId, 'version', '1.0');
+		$this->setLabelThroughController($fileId, 'version', '1.0');
 
 		// Update it
-		$response = $this->controller->set($fileId, 'version', '2.0');
+		$response = $this->setLabelThroughController($fileId, 'version', '2.0');
 
 		$this->assertEquals(Http::STATUS_OK, $response->getStatus());
 		$this->assertEquals('2.0', $response->getData()['value']);
 
 		// Verify via service
-		$labels = $this->service->getLabels($fileId);
+		$labels = $this->controller->index($fileId)->getData();
 		$this->assertCount(1, $labels);
 		$this->assertEquals('2.0', $labels['version']);
 	}
@@ -183,7 +194,7 @@ class OcsApiIntegrationTest extends TestCase {
 		$file = $this->createTestFile('empty_val.txt');
 
 		// Empty string value should still work (it's allowed)
-		$response = $this->controller->set($file->getId(), 'empty', '');
+		$response = $this->setLabelThroughController($file->getId(), 'empty', '');
 
 		$this->assertEquals(Http::STATUS_OK, $response->getStatus());
 		$this->assertEquals('', $response->getData()['value']);
@@ -192,7 +203,7 @@ class OcsApiIntegrationTest extends TestCase {
 	public function testSetRejectsInvalidKey(): void {
 		$file = $this->createTestFile('invalid_key.txt');
 
-		$response = $this->controller->set($file->getId(), 'INVALID KEY!', 'value');
+		$response = $this->setLabelThroughController($file->getId(), 'INVALID KEY!', 'value');
 
 		$this->assertEquals(Http::STATUS_BAD_REQUEST, $response->getStatus());
 	}
@@ -201,7 +212,7 @@ class OcsApiIntegrationTest extends TestCase {
 		$file = $this->createTestFile('long_key.txt');
 		$longKey = str_repeat('a', 65); // Max is 64
 
-		$response = $this->controller->set($file->getId(), $longKey, 'value');
+		$response = $this->setLabelThroughController($file->getId(), $longKey, 'value');
 
 		$this->assertEquals(Http::STATUS_BAD_REQUEST, $response->getStatus());
 	}
@@ -210,13 +221,13 @@ class OcsApiIntegrationTest extends TestCase {
 		$file = $this->createTestFile('long_val.txt');
 		$longValue = str_repeat('x', 256); // Max is 255
 
-		$response = $this->controller->set($file->getId(), 'key', $longValue);
+		$response = $this->setLabelThroughController($file->getId(), 'key', $longValue);
 
 		$this->assertEquals(Http::STATUS_BAD_REQUEST, $response->getStatus());
 	}
 
 	public function testSetReturns404ForUnauthorizedFile(): void {
-		$response = $this->controller->set(999999999, 'key', 'value');
+		$response = $this->setLabelThroughController(999999999, 'key', 'value');
 
 		$this->assertEquals(Http::STATUS_NOT_FOUND, $response->getStatus());
 	}
@@ -237,7 +248,7 @@ class OcsApiIntegrationTest extends TestCase {
 		$this->assertTrue($response->getData()['success']);
 
 		// Verify it's gone
-		$labels = $this->service->getLabels($fileId);
+		$labels = $this->controller->index($fileId)->getData();
 		$this->assertArrayNotHasKey('to_delete', $labels);
 	}
 
@@ -286,7 +297,7 @@ class OcsApiIntegrationTest extends TestCase {
 		$this->assertEquals('active', $data['status']);
 	}
 
-	public function testBulkSetRejectsEmptyLabels(): void {
+	public function testBulkSetAcceptsEmptyLabelsAsNoOp(): void {
 		$file = $this->createTestFile('bulk_empty.txt');
 
 		$request = $this->createMock(IRequest::class);
@@ -295,7 +306,8 @@ class OcsApiIntegrationTest extends TestCase {
 		$controller = new LabelsController('files_labels', $request, $this->service);
 		$response = $controller->bulkSet($file->getId());
 
-		$this->assertEquals(Http::STATUS_BAD_REQUEST, $response->getStatus());
+		$this->assertEquals(Http::STATUS_OK, $response->getStatus());
+		$this->assertSame([], $response->getData());
 	}
 
 	public function testBulkSetRejectsInvalidType(): void {
@@ -327,7 +339,7 @@ class OcsApiIntegrationTest extends TestCase {
 		$this->assertEquals(Http::STATUS_BAD_REQUEST, $response->getStatus());
 
 		// Neither label should be set
-		$labels = $this->service->getLabels($fileId);
+		$labels = $this->controller->index($fileId)->getData();
 		$this->assertEmpty($labels);
 	}
 
@@ -338,7 +350,7 @@ class OcsApiIntegrationTest extends TestCase {
 		$fileId = $file->getId();
 
 		$unicodeValue = '日本語 🎉 émoji';
-		$response = $this->controller->set($fileId, 'unicode', $unicodeValue);
+		$response = $this->setLabelThroughController($fileId, 'unicode', $unicodeValue);
 
 		$this->assertEquals(Http::STATUS_OK, $response->getStatus());
 		$this->assertEquals($unicodeValue, $response->getData()['value']);
@@ -353,7 +365,7 @@ class OcsApiIntegrationTest extends TestCase {
 		$fileId = $file->getId();
 
 		$specialValue = '<html> & "quotes" \'apos\' \n newline';
-		$response = $this->controller->set($fileId, 'special', $specialValue);
+		$response = $this->setLabelThroughController($fileId, 'special', $specialValue);
 
 		$this->assertEquals(Http::STATUS_OK, $response->getStatus());
 		$this->assertEquals($specialValue, $response->getData()['value']);
@@ -365,7 +377,7 @@ class OcsApiIntegrationTest extends TestCase {
 		$file = $this->createTestFile('format.txt');
 		$fileId = $file->getId();
 
-		$response = $this->controller->set($fileId, 'test', 'value');
+		$response = $this->setLabelThroughController($fileId, 'test', 'value');
 		$data = $response->getData();
 
 		$this->assertArrayHasKey('id', $data);
@@ -403,15 +415,15 @@ class OcsApiIntegrationTest extends TestCase {
 
 		// Rapid set/update/delete cycles
 		for ($i = 0; $i < 20; $i++) {
-			$this->controller->set($fileId, 'counter', (string) $i);
+			$this->setLabelThroughController($fileId, 'counter', (string) $i);
 		}
 
-		$labels = $this->service->getLabels($fileId);
+		$labels = $this->controller->index($fileId)->getData();
 		$this->assertEquals('19', $labels['counter']);
 
 		// Delete
 		$this->controller->delete($fileId, 'counter');
-		$labels = $this->service->getLabels($fileId);
+		$labels = $this->controller->index($fileId)->getData();
 		$this->assertEmpty($labels);
 	}
 }

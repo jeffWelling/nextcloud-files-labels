@@ -78,7 +78,9 @@ class ScalabilityBenchmarkTest extends TestCase {
 		);
 		$this->service = new LabelsService(
 			$this->mapper,
-			$this->accessChecker
+			$this->accessChecker,
+			\OC::$server->get(\Psr\Log\LoggerInterface::class),
+			\OC::$server->get(\OCP\IConfig::class)
 		);
 
 		echo "\n\n";

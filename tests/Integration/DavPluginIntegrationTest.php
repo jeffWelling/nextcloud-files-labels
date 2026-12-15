@@ -75,10 +75,14 @@ class DavPluginIntegrationTest extends TestCase {
 		$this->service = new LabelsService(
 			$this->mapper,
 			$accessChecker,
-			\OC::$server->get(\Psr\Log\LoggerInterface::class)
+			\OC::$server->get(\Psr\Log\LoggerInterface::class),
+			\OC::$server->get(\OCP\IConfig::class)
 		);
 
-		$this->plugin = new LabelsPlugin($this->service);
+		$this->plugin = new LabelsPlugin(
+			$this->service,
+			\OC::$server->get(\Psr\Log\LoggerInterface::class)
+		);
 	}
 
 	protected function tearDown(): void {
@@ -280,17 +284,14 @@ class DavPluginIntegrationTest extends TestCase {
 		$this->plugin->preloadCollection($propFind, $sabreDir);
 	}
 
-	public function testPreloadSkipsForNonDirectory(): void {
-		$file = $this->createTestFile('not_a_dir.txt');
+	public function testPreloadSkipsForOtherCollection(): void {
+		$collection = $this->createMock(\Sabre\DAV\ICollection::class);
 
-		$sabreFile = $this->createMock(File::class);
-		$sabreFile->method('getId')->willReturn($file->getId());
-
-		// PropFind with depth 1 on a file (shouldn't preload)
+		// A collection outside Nextcloud's file tree should not preload.
 		$propFind = new PropFind('file.txt', [self::LABELS_PROPERTY], 1);
 
 		// This should not throw or cause issues
-		$this->plugin->preloadCollection($propFind, $sabreFile);
+		$this->plugin->preloadCollection($propFind, $collection);
 	}
 
 	// ==================== Edge Cases ====================
@@ -359,23 +360,22 @@ class DavPluginIntegrationTest extends TestCase {
 
 	public function testPluginInitialization(): void {
 		$server = $this->createMock(Server::class);
+		$server->xml = $this->createMock(\Sabre\DAV\Xml\Service::class);
+		$server->xml->namespaceMap = [];
 
 		// Should register event handlers
-		$server->expects($this->exactly(2))
+		$calls = [];
+		$server->expects($this->exactly(3))
 			->method('on')
-			->withConsecutive(
-				['propFind', [$this->plugin, 'handleGetProperties']],
-				['propFind', [$this->plugin, 'preloadCollection'], 200]
-			);
+			->willReturnCallback(function (...$args) use (&$calls): void {
+				$calls[] = $args;
+			});
 
 		$this->plugin->initialize($server);
-	}
-
-	public function testPluginInfo(): void {
-		$info = $this->plugin->getPluginInfo();
-
-		$this->assertIsArray($info);
-		$this->assertArrayHasKey('name', $info);
-		$this->assertEquals('files_labels', $info['name']);
+		$this->assertSame([
+			['propFind', [$this->plugin, 'handleGetProperties'], 100],
+			['propPatch', [$this->plugin, 'handleSetProperties'], 100],
+			['preloadCollection', [$this->plugin, 'preloadCollection'], 100],
+		], $calls);
 	}
 }

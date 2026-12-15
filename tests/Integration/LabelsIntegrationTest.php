@@ -16,6 +16,7 @@ use OCA\FilesLabels\Service\LabelsService;
 use OCP\Files\File;
 use OCP\Files\Folder;
 use OCP\Files\IRootFolder;
+use OCP\Files\NotPermittedException;
 use OCP\IDBConnection;
 use OCP\IUser;
 use OCP\IUserManager;
@@ -76,7 +77,8 @@ class LabelsIntegrationTest extends TestCase {
 		$this->service = new LabelsService(
 			$this->mapper,
 			$this->accessChecker,
-			\OC::$server->get(\Psr\Log\LoggerInterface::class)
+			\OC::$server->get(\Psr\Log\LoggerInterface::class),
+			\OC::$server->get(\OCP\IConfig::class)
 		);
 	}
 
@@ -124,6 +126,20 @@ class LabelsIntegrationTest extends TestCase {
 		return $label;
 	}
 
+	/** @param Label[] $labels */
+	private function valuesByKey(array $labels): array {
+		$result = [];
+		foreach ($labels as $label) {
+			$result[$label->getLabelKey()] = $label->getLabelValue();
+		}
+
+		return $result;
+	}
+
+	private function labelsForFile(int $fileId): array {
+		return $this->valuesByKey($this->service->getLabelsForFile($fileId));
+	}
+
 	// ==================== Basic CRUD Tests ====================
 
 	public function testSetAndGetLabel(): void {
@@ -131,13 +147,13 @@ class LabelsIntegrationTest extends TestCase {
 		$fileId = $file->getId();
 
 		// Set a label
-		$labels = $this->service->setLabel($fileId, 'category', 'important');
+		$label = $this->service->setLabel($fileId, 'category', 'important');
 
-		$this->assertArrayHasKey('category', $labels);
-		$this->assertEquals('important', $labels['category']);
+		$this->assertEquals('category', $label->getLabelKey());
+		$this->assertEquals('important', $label->getLabelValue());
 
 		// Get labels back
-		$retrieved = $this->service->getLabels($fileId);
+		$retrieved = $this->labelsForFile($fileId);
 		$this->assertArrayHasKey('category', $retrieved);
 		$this->assertEquals('important', $retrieved['category']);
 	}
@@ -152,12 +168,32 @@ class LabelsIntegrationTest extends TestCase {
 		// Update it
 		$labels = $this->service->setLabel($fileId, 'status', 'published');
 
-		$this->assertEquals('published', $labels['status']);
+		$this->assertEquals('published', $labels->getLabelValue());
 
 		// Verify only one label exists (not two)
-		$allLabels = $this->service->getLabels($fileId);
+		$allLabels = $this->labelsForFile($fileId);
 		$this->assertCount(1, $allLabels);
 		$this->assertEquals('published', $allLabels['status']);
+	}
+
+	public function testCleanupRemovesOrphansWithoutDeletingLiveLabels(): void {
+		$countBefore = $this->mapper->countByUser(self::TEST_USER);
+		$liveFile = $this->createTestFile('orphan_cleanup_live.txt');
+		$liveFileId = $liveFile->getId();
+		$this->trackLabel($this->mapper->setLabel($liveFileId, self::TEST_USER, 'keep', 'yes'));
+
+		$orphanId1 = $liveFileId + 1_000_000_000_000;
+		$orphanId2 = $liveFileId + 2_000_000_000_000;
+		$this->trackLabel($this->mapper->setLabel($orphanId1, self::TEST_USER, 'orphan', 'one'));
+		$this->trackLabel($this->mapper->setLabel($orphanId2, self::TEST_USER, 'orphan', 'two'));
+		$this->assertSame($countBefore + 1, $this->mapper->countByUser(self::TEST_USER));
+
+		$deleted = $this->mapper->cleanupOrphanedLabels();
+
+		$this->assertGreaterThanOrEqual(2, $deleted);
+		$this->assertNull($this->mapper->findByFileUserAndKey($orphanId1, self::TEST_USER, 'orphan'));
+		$this->assertNull($this->mapper->findByFileUserAndKey($orphanId2, self::TEST_USER, 'orphan'));
+		$this->assertNotNull($this->mapper->findByFileUserAndKey($liveFileId, self::TEST_USER, 'keep'));
 	}
 
 	public function testDeleteLabel(): void {
@@ -173,7 +209,7 @@ class LabelsIntegrationTest extends TestCase {
 		$this->assertTrue($result);
 
 		// Verify only tag2 remains
-		$labels = $this->service->getLabels($fileId);
+		$labels = $this->labelsForFile($fileId);
 		$this->assertCount(1, $labels);
 		$this->assertArrayNotHasKey('tag1', $labels);
 		$this->assertArrayHasKey('tag2', $labels);
@@ -199,7 +235,7 @@ class LabelsIntegrationTest extends TestCase {
 		$this->service->setLabel($fileId, 'status', 'active');
 		$this->service->setLabel($fileId, 'sensitive', 'true');
 
-		$labels = $this->service->getLabels($fileId);
+		$labels = $this->labelsForFile($fileId);
 
 		$this->assertCount(4, $labels);
 		$this->assertEquals('work', $labels['category']);
@@ -218,7 +254,7 @@ class LabelsIntegrationTest extends TestCase {
 			'version' => '1.0.0',
 		];
 
-		$result = $this->service->setMultipleLabels($fileId, $labelsToSet);
+		$result = $this->valuesByKey($this->service->setLabels($fileId, $labelsToSet));
 
 		$this->assertCount(3, $result);
 		$this->assertEquals('nextcloud', $result['project']);
@@ -242,9 +278,9 @@ class LabelsIntegrationTest extends TestCase {
 		$result = $this->service->getLabelsForFiles($fileIds);
 
 		$this->assertCount(3, $result);
-		$this->assertEquals(['type' => 'document'], $result[$file1->getId()]);
-		$this->assertEquals(['type' => 'image', 'category' => 'personal'], $result[$file2->getId()]);
-		$this->assertEquals(['type' => 'video'], $result[$file3->getId()]);
+		$this->assertEquals(['type' => 'document'], $this->valuesByKey($result[$file1->getId()]));
+		$this->assertEquals(['type' => 'image', 'category' => 'personal'], $this->valuesByKey($result[$file2->getId()]));
+		$this->assertEquals(['type' => 'video'], $this->valuesByKey($result[$file3->getId()]));
 	}
 
 	// ==================== Search/Filter Tests ====================
@@ -318,8 +354,8 @@ class LabelsIntegrationTest extends TestCase {
 		];
 
 		foreach ($validKeys as $key) {
-			$labels = $this->service->setLabel($fileId, $key, 'test');
-			$this->assertArrayHasKey($key, $labels, "Key '$key' should be valid");
+			$label = $this->service->setLabel($fileId, $key, 'test');
+			$this->assertSame($key, $label->getLabelKey(), "Key '$key' should be valid");
 			$this->service->deleteLabel($fileId, $key);
 		}
 	}
@@ -328,7 +364,7 @@ class LabelsIntegrationTest extends TestCase {
 		$file = $this->createTestFile('invalid_key.txt');
 		$fileId = $file->getId();
 
-		$this->expectException(\OCP\AppFramework\Db\DoesNotExistException::class);
+		$this->expectException(\InvalidArgumentException::class);
 		$this->service->setLabel($fileId, 'UPPERCASE', 'value');
 	}
 
@@ -336,7 +372,7 @@ class LabelsIntegrationTest extends TestCase {
 		$file = $this->createTestFile('space_key.txt');
 		$fileId = $file->getId();
 
-		$this->expectException(\OCP\AppFramework\Db\DoesNotExistException::class);
+		$this->expectException(\InvalidArgumentException::class);
 		$this->service->setLabel($fileId, 'has space', 'value');
 	}
 
@@ -365,7 +401,7 @@ class LabelsIntegrationTest extends TestCase {
 		// Max length value should work
 		$maxValue = str_repeat('x', 255);
 		$labels = $this->service->setLabel($fileId, 'longval', $maxValue);
-		$this->assertEquals($maxValue, $labels['longval']);
+		$this->assertEquals($maxValue, $labels->getLabelValue());
 	}
 
 	public function testValueTooLongRejected(): void {
@@ -387,10 +423,10 @@ class LabelsIntegrationTest extends TestCase {
 		$unicodeValue = '日本語テスト 🎉 émojis ñ';
 		$labels = $this->service->setLabel($fileId, 'unicode', $unicodeValue);
 
-		$this->assertEquals($unicodeValue, $labels['unicode']);
+		$this->assertEquals($unicodeValue, $labels->getLabelValue());
 
 		// Verify it persists correctly
-		$retrieved = $this->service->getLabels($fileId);
+		$retrieved = $this->labelsForFile($fileId);
 		$this->assertEquals($unicodeValue, $retrieved['unicode']);
 	}
 
@@ -401,7 +437,7 @@ class LabelsIntegrationTest extends TestCase {
 		$specialValue = '<script>alert("xss")</script> & "quotes" \'apostrophes\'';
 		$labels = $this->service->setLabel($fileId, 'special', $specialValue);
 
-		$this->assertEquals($specialValue, $labels['special']);
+		$this->assertEquals($specialValue, $labels->getLabelValue());
 	}
 
 	public function testJsonInValue(): void {
@@ -411,7 +447,7 @@ class LabelsIntegrationTest extends TestCase {
 		$jsonValue = '{"nested": {"key": "value"}, "array": [1, 2, 3]}';
 		$labels = $this->service->setLabel($fileId, 'metadata', $jsonValue);
 
-		$this->assertEquals($jsonValue, $labels['metadata']);
+		$this->assertEquals($jsonValue, $labels->getLabelValue());
 	}
 
 	// ==================== Cleanup Hook Tests ====================
@@ -425,7 +461,7 @@ class LabelsIntegrationTest extends TestCase {
 		$this->service->setLabel($fileId, 'tag2', 'value2');
 
 		// Verify labels exist
-		$labels = $this->service->getLabels($fileId);
+		$labels = $this->labelsForFile($fileId);
 		$this->assertCount(2, $labels);
 
 		// Remove from tracked files since we're deleting it intentionally
@@ -456,7 +492,7 @@ class LabelsIntegrationTest extends TestCase {
 		}
 
 		// Final value should be the last one
-		$labels = $this->service->getLabels($fileId);
+		$labels = $this->labelsForFile($fileId);
 		$this->assertEquals('9', $labels['counter']);
 
 		// Should still only have one label (not 10)
@@ -471,18 +507,18 @@ class LabelsIntegrationTest extends TestCase {
 		$fileId = $file->getId();
 
 		$labels = $this->service->setLabel($fileId, 'empty', '');
-		$this->assertEquals('', $labels['empty']);
+		$this->assertEquals('', $labels->getLabelValue());
 	}
 
 	public function testGetLabelsForNonExistentFile(): void {
 		// File ID that doesn't exist
-		$labels = $this->service->getLabels(999999999);
-		$this->assertEmpty($labels);
+		$this->expectException(NotPermittedException::class);
+		$this->service->getLabelsForFile(999999999);
 	}
 
 	public function testFileWithNoLabels(): void {
 		$file = $this->createTestFile('no_labels.txt');
-		$labels = $this->service->getLabels($file->getId());
+		$labels = $this->labelsForFile($file->getId());
 		$this->assertIsArray($labels);
 		$this->assertEmpty($labels);
 	}
