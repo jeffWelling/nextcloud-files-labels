@@ -45,15 +45,20 @@ class LabelsPluginTest extends TestCase {
 	}
 
 	public function testInitialize(): void {
-		$this->server->expects($this->exactly(2))
+		$calls = [];
+		$this->server->expects($this->exactly(3))
 			->method('on')
-			->withConsecutive(
-				['propFind', [$this->plugin, 'handleGetProperties']],
-				['preloadCollection', [$this->plugin, 'preloadCollection']]
-			);
+			->willReturnCallback(function (...$args) use (&$calls): void {
+				$calls[] = $args;
+			});
 
 		$this->plugin->initialize($this->server);
 
+		$this->assertSame([
+			['propFind', [$this->plugin, 'handleGetProperties']],
+			['propPatch', [$this->plugin, 'handleSetProperties']],
+			['preloadCollection', [$this->plugin, 'preloadCollection']],
+		], $calls);
 		$this->assertEquals('nc', $this->xmlService->namespaceMap[LabelsPlugin::NS_NEXTCLOUD]);
 	}
 

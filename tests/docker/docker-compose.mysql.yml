@@ -5,7 +5,7 @@
 
 services:
   nextcloud:
-    image: nextcloud:29
+    image: nextcloud:35
     container_name: files_labels_test_mysql
     ports:
       - "8082:80"
@@ -32,7 +32,7 @@ services:
       start_period: 60s
 
   db:
-    image: mysql:8.0
+    image: mysql:8.4
     container_name: files_labels_test_mysql_db
     environment:
       - MYSQL_ROOT_PASSWORD=nextcloud

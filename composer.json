@@ -4,10 +4,10 @@
     "type": "project",
     "license": "AGPL-3.0-or-later",
     "require": {
-        "php": "^8.1"
+        "php": "^8.3"
     },
     "require-dev": {
-        "nextcloud/ocp": "^29",
+        "nextcloud/ocp": "^33 || ^34 || ^35",
         "phpunit/phpunit": "^10",
         "guzzlehttp/guzzle": "^7.0"
     },
@@ -18,7 +18,7 @@
     },
     "config": {
         "platform": {
-            "php": "8.1"
+            "php": "8.3"
         }
     }
 }

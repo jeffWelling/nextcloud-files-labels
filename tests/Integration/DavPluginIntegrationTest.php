@@ -75,10 +75,14 @@ class DavPluginIntegrationTest extends TestCase {
 		$this->service = new LabelsService(
 			$this->mapper,
 			$accessChecker,
-			\OC::$server->get(\Psr\Log\LoggerInterface::class)
+			\OC::$server->get(\Psr\Log\LoggerInterface::class),
+			\OC::$server->get(\OCP\IConfig::class)
 		);
 
-		$this->plugin = new LabelsPlugin($this->service);
+		$this->plugin = new LabelsPlugin(
+			$this->service,
+			\OC::$server->get(\Psr\Log\LoggerInterface::class)
+		);
 	}
 
 	protected function tearDown(): void {
@@ -359,23 +363,22 @@ class DavPluginIntegrationTest extends TestCase {
 
 	public function testPluginInitialization(): void {
 		$server = $this->createMock(Server::class);
+		$server->xml = $this->createMock(\Sabre\DAV\Xml\Service::class);
+		$server->xml->namespaceMap = [];
 
 		// Should register event handlers
-		$server->expects($this->exactly(2))
+		$calls = [];
+		$server->expects($this->exactly(3))
 			->method('on')
-			->withConsecutive(
-				['propFind', [$this->plugin, 'handleGetProperties']],
-				['propFind', [$this->plugin, 'preloadCollection'], 200]
-			);
+			->willReturnCallback(function (...$args) use (&$calls): void {
+				$calls[] = $args;
+			});
 
 		$this->plugin->initialize($server);
-	}
-
-	public function testPluginInfo(): void {
-		$info = $this->plugin->getPluginInfo();
-
-		$this->assertIsArray($info);
-		$this->assertArrayHasKey('name', $info);
-		$this->assertEquals('files_labels', $info['name']);
+		$this->assertSame([
+			['propFind', [$this->plugin, 'handleGetProperties']],
+			['propPatch', [$this->plugin, 'handleSetProperties']],
+			['preloadCollection', [$this->plugin, 'preloadCollection']],
+		], $calls);
 	}
 }

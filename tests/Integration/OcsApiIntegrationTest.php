@@ -73,7 +73,8 @@ class OcsApiIntegrationTest extends TestCase {
 		$this->service = new LabelsService(
 			$this->mapper,
 			$accessChecker,
-			\OC::$server->get(\Psr\Log\LoggerInterface::class)
+			\OC::$server->get(\Psr\Log\LoggerInterface::class),
+			\OC::$server->get(\OCP\IConfig::class)
 		);
 
 		// Create controller with mock request

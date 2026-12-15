@@ -76,7 +76,8 @@ class LabelsIntegrationTest extends TestCase {
 		$this->service = new LabelsService(
 			$this->mapper,
 			$this->accessChecker,
-			\OC::$server->get(\Psr\Log\LoggerInterface::class)
+			\OC::$server->get(\Psr\Log\LoggerInterface::class),
+			\OC::$server->get(\OCP\IConfig::class)
 		);
 	}
 

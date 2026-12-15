@@ -63,5 +63,10 @@
     "not dead",
     "not ie 11"
   ],
-  "license": "AGPL-3.0-or-later"
+  "license": "AGPL-3.0-or-later",
+  "overrides": {
+    "webdav": {
+      "minimatch": "^11.0.13"
+    }
+  }
 }

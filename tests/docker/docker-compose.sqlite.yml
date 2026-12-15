@@ -5,7 +5,7 @@
 
 services:
   nextcloud:
-    image: nextcloud:29
+    image: nextcloud:35
     container_name: files_labels_test_sqlite
     ports:
       - "8081:80"
