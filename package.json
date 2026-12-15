@@ -65,8 +65,12 @@
   ],
   "license": "AGPL-3.0-or-later",
   "overrides": {
+    "vue": "$vue",
     "webdav": {
       "minimatch": "^11.0.13"
     }
+  },
+  "allowScripts": {
+    "vue-demi@0.14.10": true
   }
 }
