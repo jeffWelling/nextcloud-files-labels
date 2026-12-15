@@ -246,6 +246,14 @@ jobs:
             docker exec --env OC_PASS="${E2E_PASSWORD}" -u www-data $CONTAINER \
               php occ user:add --password-from-env --display-name "$user" "$user"
           done
+          DATA_DIR=$(docker exec -u www-data "$CONTAINER" php occ config:system:get datadirectory)
+          for user in testuser1 testuser2; do
+            docker exec -u www-data "$CONTAINER" mkdir -p "$DATA_DIR/$user/files"
+            for file in labels-e2e-a.txt labels-e2e-b.txt labels-e2e-c.txt; do
+              docker exec -u www-data "$CONTAINER" sh -c 'printf "File Labels browser fixture\n" > "$1"' _ "$DATA_DIR/$user/files/$file"
+            done
+          done
+          docker exec -u www-data "$CONTAINER" php occ files:scan --all
         env:
           E2E_PASSWORD: 'e2e-NotAPwnedPass!2026'
 

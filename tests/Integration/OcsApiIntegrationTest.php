@@ -115,6 +115,7 @@ class OcsApiIntegrationTest extends TestCase {
 			fn (string $param, mixed $default = null) => $param === 'value' ? $value : $default
 		);
 		$controller = new LabelsController('files_labels', $request, $this->service);
+
 		return $controller->set($fileId, $key);
 	}
 

@@ -132,6 +132,7 @@ class LabelsIntegrationTest extends TestCase {
 		foreach ($labels as $label) {
 			$result[$label->getLabelKey()] = $label->getLabelValue();
 		}
+
 		return $result;
 	}
 
