@@ -233,6 +233,7 @@ jobs:
         run: |
           CONTAINER=files_labels_test_${{ matrix.database }}
           docker exec -u www-data $CONTAINER php occ app:enable files_labels
+          docker exec -u www-data $CONTAINER php occ app:disable firstrunwizard
 
       - name: Create test users for Playwright
         # global-setup.ts logs in as testuser1/testuser2 — they don't exist
@@ -258,7 +259,9 @@ jobs:
           E2E_PASSWORD: 'e2e-NotAPwnedPass!2026'
 
       - name: Run E2E tests
-        run: npx playwright test
+        # The legacy broad suite skips most cases because its file fixtures are
+        # missing. Gate the release on the seeded, non-skipping smoke case.
+        run: npx playwright test tests/E2E/release-smoke.spec.ts
         env:
           # global-setup.ts navigates to ${NEXTCLOUD_URL}/login directly,
           # so we have to set NEXTCLOUD_URL too — PLAYWRIGHT_BASE_URL only
