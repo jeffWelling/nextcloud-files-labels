@@ -11,6 +11,7 @@ namespace OCA\FilesLabels\Service;
 
 use OCA\FilesLabels\Db\Label;
 use OCA\FilesLabels\Db\LabelMapper;
+use OCP\DB\Exception as DatabaseException;
 use OCP\Files\NotPermittedException;
 use OCP\IConfig;
 use Psr\Log\LoggerInterface;
@@ -27,6 +28,7 @@ use Psr\Log\LoggerInterface;
  */
 class LabelsService {
 	private const APP_ID = 'files_labels';
+	private const MAX_WRITE_ATTEMPTS = 3;
 
 	// Valid label key pattern: lowercase alphanumeric, dots, dashes, underscores
 	private const KEY_PATTERN = '/^[a-z0-9_.-]+$/';
@@ -142,7 +144,20 @@ class LabelsService {
 			$this->checkRateLimit($userId);
 		}
 
-		$label = $this->mapper->setLabel($fileId, $userId, $key, $value);
+		$attempt = 0;
+		while (true) {
+			try {
+				$label = $this->mapper->setLabel($fileId, $userId, $key, $value);
+				break;
+			} catch (DatabaseException $e) {
+				$attempt++;
+				if ($e->getReason() !== DatabaseException::REASON_UNIQUE_CONSTRAINT_VIOLATION
+					|| $attempt >= self::MAX_WRITE_ATTEMPTS) {
+					throw $e;
+				}
+				// A concurrent request inserted the key. Re-read it on the next attempt.
+			}
+		}
 
 		$this->logger->debug('Label set', [
 			'app' => self::APP_ID,
@@ -200,23 +215,33 @@ class LabelsService {
 
 		// Execute in transaction for atomicity
 		$db = $this->mapper->getConnection();
-		$result = [];
-
-		$db->beginTransaction();
-		try {
-			foreach ($labels as $key => $value) {
-				$result[] = $this->mapper->setLabel($fileId, $userId, $key, $value);
+		$attempt = 0;
+		while (true) {
+			$result = [];
+			$db->beginTransaction();
+			try {
+				foreach ($labels as $key => $value) {
+					$result[] = $this->mapper->setLabel($fileId, $userId, $key, $value);
+				}
+				$db->commit();
+				break;
+			} catch (\Throwable $e) {
+				$db->rollBack();
+				$attempt++;
+				if ($e instanceof DatabaseException
+					&& $e->getReason() === DatabaseException::REASON_UNIQUE_CONSTRAINT_VIOLATION
+					&& $attempt < self::MAX_WRITE_ATTEMPTS) {
+					// PostgreSQL requires a rollback before querying or writing again.
+					continue;
+				}
+				$this->logger->error('Bulk setLabels failed, rolled back', [
+					'app' => self::APP_ID,
+					'fileId' => $fileId,
+					'userId' => $userId,
+					'error' => $e->getMessage(),
+				]);
+				throw $e;
 			}
-			$db->commit();
-		} catch (\Exception $e) {
-			$db->rollBack();
-			$this->logger->error('Bulk setLabels failed, rolled back', [
-				'app' => self::APP_ID,
-				'fileId' => $fileId,
-				'userId' => $userId,
-				'error' => $e->getMessage(),
-			]);
-			throw $e;
 		}
 
 		$this->logger->info('Bulk labels set', [

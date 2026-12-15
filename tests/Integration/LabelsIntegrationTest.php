@@ -176,6 +176,26 @@ class LabelsIntegrationTest extends TestCase {
 		$this->assertEquals('published', $allLabels['status']);
 	}
 
+	public function testCleanupRemovesOrphansWithoutDeletingLiveLabels(): void {
+		$countBefore = $this->mapper->countByUser(self::TEST_USER);
+		$liveFile = $this->createTestFile('orphan_cleanup_live.txt');
+		$liveFileId = $liveFile->getId();
+		$this->trackLabel($this->mapper->setLabel($liveFileId, self::TEST_USER, 'keep', 'yes'));
+
+		$orphanId1 = $liveFileId + 1_000_000_000_000;
+		$orphanId2 = $liveFileId + 2_000_000_000_000;
+		$this->trackLabel($this->mapper->setLabel($orphanId1, self::TEST_USER, 'orphan', 'one'));
+		$this->trackLabel($this->mapper->setLabel($orphanId2, self::TEST_USER, 'orphan', 'two'));
+		$this->assertSame($countBefore + 1, $this->mapper->countByUser(self::TEST_USER));
+
+		$deleted = $this->mapper->cleanupOrphanedLabels();
+
+		$this->assertGreaterThanOrEqual(2, $deleted);
+		$this->assertNull($this->mapper->findByFileUserAndKey($orphanId1, self::TEST_USER, 'orphan'));
+		$this->assertNull($this->mapper->findByFileUserAndKey($orphanId2, self::TEST_USER, 'orphan'));
+		$this->assertNotNull($this->mapper->findByFileUserAndKey($liveFileId, self::TEST_USER, 'keep'));
+	}
+
 	public function testDeleteLabel(): void {
 		$file = $this->createTestFile('delete_test.txt');
 		$fileId = $file->getId();

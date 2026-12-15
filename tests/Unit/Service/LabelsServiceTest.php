@@ -13,8 +13,10 @@ use OCA\FilesLabels\Db\Label;
 use OCA\FilesLabels\Db\LabelMapper;
 use OCA\FilesLabels\Service\AccessChecker;
 use OCA\FilesLabels\Service\LabelsService;
+use OCP\DB\Exception as DatabaseException;
 use OCP\Files\NotPermittedException;
 use OCP\IConfig;
+use OCP\IDBConnection;
 use Psr\Log\LoggerInterface;
 use Test\TestCase;
 
@@ -61,6 +63,14 @@ class LabelsServiceTest extends TestCase {
 			$this->logger,
 			$config
 		);
+	}
+
+	private function uniqueConstraintException(): DatabaseException {
+		return new class('Duplicate label key') extends DatabaseException {
+			public function getReason(): ?int {
+				return self::REASON_UNIQUE_CONSTRAINT_VIOLATION;
+			}
+		};
 	}
 
 	public function testGetLabelsForFileSuccess(): void {
@@ -198,6 +208,27 @@ class LabelsServiceTest extends TestCase {
 		$result = $this->service->setLabel($fileId, $key, $value);
 
 		$this->assertEquals($label, $result);
+	}
+
+	public function testSetLabelRetriesConcurrentInsert(): void {
+		$label = new Label();
+		$label->setLabelValue('new value');
+		$attempts = 0;
+		$collision = $this->uniqueConstraintException();
+
+		$this->accessChecker->method('getCurrentUserId')->willReturn('testuser');
+		$this->accessChecker->method('canWrite')->willReturn(true);
+		$this->mapper->method('findByFileUserAndKey')->willReturn(null);
+		$this->mapper->expects($this->exactly(2))
+			->method('setLabel')
+			->willReturnCallback(function () use (&$attempts, $collision, $label): Label {
+				if (++$attempts === 1) {
+					throw $collision;
+				}
+				return $label;
+			});
+
+		$this->assertSame($label, $this->service->setLabel(123, 'key', 'new value'));
 	}
 
 	public function testSetLabelNotAuthenticated(): void {
@@ -382,6 +413,37 @@ class LabelsServiceTest extends TestCase {
 		$result = $this->service->setLabels($fileId, $labels);
 
 		$this->assertCount(2, $result);
+	}
+
+	public function testSetLabelsRollsBackBeforeRetryingConcurrentInsert(): void {
+		$events = [];
+		$collision = $this->uniqueConstraintException();
+		$db = $this->createMock(IDBConnection::class);
+		$db->expects($this->exactly(2))->method('beginTransaction')
+			->willReturnCallback(function () use (&$events): void { $events[] = 'begin'; });
+		$db->expects($this->once())->method('rollBack')
+			->willReturnCallback(function () use (&$events): void { $events[] = 'rollback'; });
+		$db->expects($this->once())->method('commit')
+			->willReturnCallback(function () use (&$events): void { $events[] = 'commit'; });
+
+		$this->accessChecker->method('getCurrentUserId')->willReturn('testuser');
+		$this->accessChecker->method('canWrite')->willReturn(true);
+		$this->mapper->method('findByFileAndUser')->willReturn([]);
+		$this->mapper->method('getConnection')->willReturn($db);
+		$this->mapper->expects($this->exactly(3))->method('setLabel')
+			->willReturnCallback(function ($fileId, $userId, $key) use (&$events, $collision): Label {
+				$events[] = $key;
+				if (count($events) === 2) {
+					throw $collision;
+				}
+				$label = new Label();
+				$label->setLabelKey($key);
+				return $label;
+			});
+
+		$result = $this->service->setLabels(123, ['first' => 'one', 'second' => 'two']);
+		$this->assertCount(2, $result);
+		$this->assertSame(['begin', 'first', 'rollback', 'begin', 'first', 'second', 'commit'], $events);
 	}
 
 	public function testSetLabelsValidatesAllFirst(): void {

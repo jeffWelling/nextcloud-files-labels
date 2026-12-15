@@ -38,6 +38,9 @@ Example use cases:
         <php min-version="8.3"/>
         <nextcloud min-version="33" max-version="35"/>
     </dependencies>
+    <background-jobs>
+        <job>OCA\FilesLabels\BackgroundJob\OrphanCleanupJob</job>
+    </background-jobs>
     <settings>
         <admin>OCA\FilesLabels\Settings\Admin</admin>
     </settings>
