@@ -12,9 +12,12 @@ test('a seeded file supports labels through the sidebar and OCS API', async ({ p
 	expect(fileId).not.toBeNull()
 
 	await labels.openLabelsSidebar('labels-e2e-a.txt')
-	await expect(page.locator('.labels-sidebar-tab')).toBeVisible()
+	await expect(page.locator('.files-labels-tab')).toBeVisible()
 
-	await labels.setLabelViaAPI(fileId!, 'release_smoke', 'ok')
+	await page.locator('.files-labels-tab input[placeholder="Key"]').fill('release_smoke')
+	await page.locator('.files-labels-tab input[placeholder="Value"]').fill('ok')
+	await page.locator('.files-labels-tab').getByRole('button', { name: 'Add label' }).click()
+	await expect(page.locator('.files-labels-tab .label-item')).toContainText('release_smoke')
 	const labelsForFile = await labels.getLabelsViaAPI(fileId!)
 	expect(labelsForFile.release_smoke).toBe('ok')
 	const bulkLabels = await labels.getBulkLabelsViaAPI([fileId!])

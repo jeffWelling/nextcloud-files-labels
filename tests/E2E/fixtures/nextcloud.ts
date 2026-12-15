@@ -21,7 +21,7 @@ export const selectors = {
 	fileSidebar: '[data-cy-sidebar]',
 	sidebarTab: (id: string) => `[data-cy-sidebar-tab-id="${id}"]`,
 	labelsSidebarTab: '[data-cy-sidebar-tab-id="files_labels"]',
-	labelsContainer: '.labels-sidebar-tab',
+	labelsContainer: '.files-labels-tab',
 	labelsList: '.labels-list',
 	labelItem: '.label-item',
 	labelItemByKey: (key: string) => `.label-item[data-label-key="${key}"], .label-item:has-text("${key}")`,
@@ -66,7 +66,7 @@ export class NextcloudLabelsPage {
 	}
 
 	async openLabelsTab() {
-		await this.page.locator(selectors.labelsSidebarTab).click()
+		await this.page.getByRole('tab', { name: 'Labels' }).click()
 		await this.page.waitForSelector(selectors.labelsContainer, { timeout: 5000 })
 	}
 
